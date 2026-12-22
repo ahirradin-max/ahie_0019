@@ -17,21 +17,23 @@ permissions:
 jobs:
   export:
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3.0
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Verify project import
-        run: godot --headless --editor --path . --quit
-      - name: Export Android APK
-        run: |
-          mkdir -p build
-          godot --headless --path . --export-debug "Android" build/Tuesday.apk
+      - name: Build Android APK with Godot and Android SDK
+        id: build
+        uses: mlm-games/godot-build-action@v1
+        with:
+          EXPORT_PRESET_NAME: "Android"
+          GODOT_VER: "4.3-stable"
+          DEBUG_MODE: "true"
+          EXPORT_DIR: build
+          IMPORT_TIMEOUT: "60"
+          VERBOSE_IMPORT: "true"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: Tuesday-Android-APK
-          path: build/Tuesday.apk
+          path: ${{ steps.build.outputs.build }}
           if-no-files-found: error
           retention-days: 14
