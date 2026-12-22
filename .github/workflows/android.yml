@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Build Android APK with Godot and Android SDK
         id: build
-        uses: mlm-games/godot-build-action@v1
+        uses: mlm-games/godot-build-action@v1.3.1
         with:
           EXPORT_PRESET_NAME: "Android"
           GODOT_VER: "4.3-stable"
