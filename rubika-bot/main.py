@@ -12,7 +12,9 @@ from rubka import Robot, Message
 
 # Ahir Bot — practical group moderation toolkit
 TOKEN = os.getenv("RUBKA_BOT_TOKEN", "").strip()
+OWNER_ID = "u0KD6FO0f7a9846d5e7654c6cfee3d1d"
 ADMIN_IDS = {value.strip() for value in os.getenv("ADMIN_IDS", "").split(",") if value.strip()}
+ADMIN_IDS.add(OWNER_ID)
 DB_PATH = os.getenv("DB_PATH", "ahirbot.sqlite3")
 WARN_LIMIT_DEFAULT = 3
 WARN_MUTE_SECONDS_DEFAULT = 3600
@@ -199,6 +201,10 @@ async def handler(bot: Robot, message: Message):
     chat_id = str(getattr(message, "chat_id", "") or "")
     user_id = str(getattr(message, "sender_id", "") or getattr(message, "author_guid", "") or "")
     if not text or not chat_id or not user_id:
+        return
+    # Private-chat lockdown: only the configured owner may interact with the bot in DM.
+    if not getattr(message, "is_group", False) and user_id != OWNER_ID:
+        await message.reply("⛔ دسترسی به پیوی آهیر بات محدود است.")
         return
     low = text.lower()
     parts = text.split()
