@@ -1,12 +1,16 @@
-import os, re, sqlite3, time
+import os, re, sqlite3, time, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from collections import defaultdict, deque
 from rubka import Robot, Message
 
 TOKEN = os.getenv("RUBKA_BOT_TOKEN", "").strip()
-if not TOKEN:
-    raise RuntimeError("Set RUBKA_BOT_TOKEN in Render Environment.")
+class Health(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"Ahir Bot service")
+    def log_message(self, *args): pass
+threading.Thread(target=lambda: HTTPServer(("0.0.0.0", int(os.getenv("PORT", "10000"))), Health).serve_forever(), daemon=True).start()
 ADMIN_IDS = {x.strip() for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip()}
-bot = Robot(token=TOKEN, retries=3, retry_delay=1, timeout=20)
+bot = Robot(token=TOKEN, retries=3, retry_delay=1, timeout=20) if TOKEN else None
 DB = os.getenv("DB_PATH", "ahirbot.sqlite3")
 recent = defaultdict(lambda: deque(maxlen=6))
 
@@ -23,7 +27,7 @@ def is_admin(uid):
 def reply(message, text):
     return message.reply(text)
 
-@bot.on_message()
+@bot.on_message() if bot else (lambda f: f)
 async def handler(bot: Robot, message: Message):
     text = (getattr(message, "text", "") or "").strip()
     chat = str(getattr(message, "chat_id", "") or "")
@@ -95,8 +99,12 @@ async def handler(bot: Robot, message: Message):
     if row and row[0] and re.search(r"(https?://|www\.|rubika\.ir/)", low):
         await reply(message, "🔗 ارسال لینک در این گروه محدود شده؛ لطفاً از مدیر گروه اجازه بگیر.")
 
-@bot.on_startup()
+@bot.on_startup() if bot else (lambda f: f)
 async def startup():
     print("Ahir Bot is online.")
 
-bot.run()
+if TOKEN:
+    bot.run()
+else:
+    print("RUBKA_BOT_TOKEN is not set; service is awaiting configuration.")
+    threading.Event().wait()
