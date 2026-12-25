@@ -100,7 +100,7 @@ async def handler(bot: Robot, message: Message):
         await reply(message, "🔗 ارسال لینک در این گروه محدود شده؛ لطفاً از مدیر گروه اجازه بگیر.")
 
 @bot.on_startup() if bot else (lambda f: f)
-async def startup():
+async def startup(bot: Robot):
     print("Ahir Bot is online.")
 
 if TOKEN:
