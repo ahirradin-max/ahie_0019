@@ -153,11 +153,11 @@ async def moderate_call(method_name, chat_id, user_id, *args, **kwargs):
     return await method(chat_id=str(chat_id), user_id=str(user_id), *args, **kwargs)
 
 def link_domains(text):
-    matches = re.findall(r"(?i)(?:https?://|www\\.)?([a-z0-9.-]+\\.[a-z]{2,})(?:/[^\\s]*)?", text or "")
+    matches = re.findall(r"(?i)(?:https?://|www\.)?([a-z0-9.-]+\.[a-z]{2,})(?:/[^\s]*)?", text or "")
     return {match.lower().removeprefix("www.") for match in matches}
 
 def has_link(text):
-    return bool(re.search(r"(?i)(https?://|www\\.|rubika\\.(ir|app)/|(?:[a-z0-9-]+\\.)+[a-z]{2,})", text or ""))
+    return bool(re.search(r"(?i)(https?://|www\.|rubika\.(ir|app)/|(?:[a-z0-9-]+\.)+[a-z]{2,})", text or ""))
 
 HELP_TEXT = """🤖 **آهیر بات | راهنمای مدیریت**
 
@@ -259,7 +259,7 @@ async def handler(bot: Robot, message: Message):
 
     # moderation and configuration commands are group-admin only
     mod_commands = {"/warn","/warns","/resetwarns","/mute","/unmute","/ban","/unban","/kick","/del",
-                    "/links","/spam","/setrules","/welcome","/setwelcome","/warnlimit","/flood","/modlog","/allowdomain","/domains"}
+                    "/links","/spam","/setrules","/warnlimit","/flood","/modlog","/allowdomain","/domains"}
     if command in mod_commands:
         if not await admin_guard(message):
             return
@@ -371,11 +371,11 @@ async def handler(bot: Robot, message: Message):
             log.info("Unban failed: %s", exc)
         return
 
-    if command in ("/links", "/spam", "/welcome"):
+    if command in ("/links", "/spam"):
         if len(args) != 1 or args[0].lower() not in ("on","off"):
             await message.reply(f"کاربرد: {command} on یا {command} off")
             return
-        key = {"/links":"links", "/spam":"spam", "/welcome":"welcome"}[command]
+        key = {"/links":"links", "/spam":"spam"}[command]
         update_setting(chat_id, key, int(args[0].lower() == "on"))
         await message.reply(f"تنظیم {command} {'روشن' if args[0].lower() == 'on' else 'خاموش'} شد.")
         log_action(chat_id, user_id, None, "setting", f"{key}={args[0].lower()}")
@@ -385,7 +385,7 @@ async def handler(bot: Robot, message: Message):
             await message.reply("کاربرد: /allowdomain example.com")
             return
         domain = args[0].lower().strip().removeprefix("https://").removeprefix("http://").removeprefix("www.").split("/")[0]
-        if not re.fullmatch(r"[a-z0-9-]+(?:\\.[a-z0-9-]+)+", domain):
+        if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+", domain):
             await message.reply("دامنه معتبر نیست.")
             return
         settings = get_settings(chat_id)
@@ -407,16 +407,6 @@ async def handler(bot: Robot, message: Message):
         update_setting(chat_id, "rules", value[:3500])
         await message.reply("📜 قوانین گروه به‌روزرسانی شد.")
         log_action(chat_id, user_id, None, "set_rules")
-        return
-    if command == "/setwelcome":
-        value = text.partition(" ")[2].strip()
-        if not value:
-            await message.reply("متن خوشامدگویی را بعد از فرمان وارد کن.")
-            return
-        update_setting(chat_id, "welcome_text", value[:1000])
-        update_setting(chat_id, "welcome", 1)
-        await message.reply("متن خوشامدگویی ثبت و روشن شد.")
-        log_action(chat_id, user_id, None, "set_welcome")
         return
     if command == "/warnlimit":
         if len(args) != 1:
