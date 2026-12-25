@@ -92,28 +92,36 @@ def log_action(chat_id, actor, target, action, details=""):
 def is_owner(user_id):
     return str(user_id or "") in ADMIN_IDS
 
+def extract_admin_ids(payload):
+    found = set()
+    def walk(value):
+        if isinstance(value, dict):
+            for key in ("user_id", "sender_id", "member_guid", "user_guid", "guid"):
+                candidate = value.get(key)
+                if candidate and isinstance(candidate, (str, int)):
+                    found.add(str(candidate))
+            for child in value.values():
+                if isinstance(child, (dict, list)):
+                    walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+    walk(payload)
+    return found
+
+async def group_admin_ids(chat_id):
+    try:
+        result = await bot.get_admin_chat(str(chat_id))
+        return extract_admin_ids(result)
+    except Exception as exc:
+        log.info("Could not retrieve group admins: %s", exc)
+        return set()
+
 async def is_group_admin(message):
     uid = str(getattr(message, "sender_id", "") or getattr(message, "author_guid", "") or "")
     if is_owner(uid):
         return True
-    # Ask Rubika for the current administrator list; fail closed if unavailable.
-    try:
-        result = await bot.get_admin_chat(str(message.chat_id))
-        data = result.get("data", result) if isinstance(result, dict) else result
-        if isinstance(data, dict):
-            admins = data.get("admins", data.get("members", data.get("chat_admins", [])))
-        elif isinstance(data, list):
-            admins = data
-        else:
-            admins = []
-        for item in admins or []:
-            if isinstance(item, dict):
-                candidate = item.get("user_id") or item.get("sender_id") or item.get("member_guid") or item.get("user_guid")
-                if str(candidate or "") == uid:
-                    return True
-    except Exception as exc:
-        log.info("Could not verify group admins: %s", exc)
-    return False
+    return uid in await group_admin_ids(message.chat_id)
 
 async def admin_guard(message):
     if not getattr(message, "is_group", False):
@@ -234,18 +242,24 @@ async def handler(bot: Robot, message: Message):
             await message.reply("برای گزارش، روی پیام موردنظر ریپلای کن.")
             return
         note = " ".join(args) or "بدون توضیح"
-        for admin_id in ADMIN_IDS:
+        recipients = set(ADMIN_IDS) | (await group_admin_ids(chat_id))
+        sent = 0
+        for admin_id in recipients:
             try:
                 await bot.send_message(admin_id, f"📣 گزارش گروه {chat_id}\nگزارش‌دهنده: {user_id}\nکاربر موردگزارش: {target_id}\nشرح: {note}")
+                sent += 1
             except Exception:
-                pass
-        await message.reply("گزارش برای مدیر ربات ارسال شد.")
+                continue
+        if sent:
+            await message.reply(f"گزارش برای {sent} مدیر ارسال شد.")
+        else:
+            await message.reply("ارسال گزارش به پیوی مدیران ممکن نشد؛ مدیران باید ابتدا پیوی ربات را باز کنند یا شناسه‌شان در ADMIN_IDS ثبت باشد.")
         log_action(chat_id, user_id, target_id, "report", note)
         return
 
     # moderation and configuration commands are group-admin only
     mod_commands = {"/warn","/warns","/resetwarns","/mute","/unmute","/ban","/unban","/kick","/del",
-                    "/links","/spam","/setrules","/welcome","/setwelcome","/warnlimit","/flood","/modlog"}
+                    "/links","/spam","/setrules","/welcome","/setwelcome","/warnlimit","/flood","/modlog","/allowdomain","/domains"}
     if command in mod_commands:
         if not await admin_guard(message):
             return
@@ -365,6 +379,25 @@ async def handler(bot: Robot, message: Message):
         update_setting(chat_id, key, int(args[0].lower() == "on"))
         await message.reply(f"تنظیم {command} {'روشن' if args[0].lower() == 'on' else 'خاموش'} شد.")
         log_action(chat_id, user_id, None, "setting", f"{key}={args[0].lower()}")
+        return
+    if command == "/allowdomain":
+        if len(args) != 1:
+            await message.reply("کاربرد: /allowdomain example.com")
+            return
+        domain = args[0].lower().strip().removeprefix("https://").removeprefix("http://").removeprefix("www.").split("/")[0]
+        if not re.fullmatch(r"[a-z0-9-]+(?:\\.[a-z0-9-]+)+", domain):
+            await message.reply("دامنه معتبر نیست.")
+            return
+        settings = get_settings(chat_id)
+        domains = {item.strip().lower() for item in settings["allowed_domains"].split(",") if item.strip()}
+        domains.add(domain)
+        update_setting(chat_id, "allowed_domains", ",".join(sorted(domains))[:1000])
+        await message.reply(f"دامنه مجاز شد: {domain}")
+        log_action(chat_id, user_id, None, "allow_domain", domain)
+        return
+    if command == "/domains":
+        domains = [item.strip() for item in get_settings(chat_id)["allowed_domains"].split(",") if item.strip()]
+        await message.reply("دامنه‌های مجاز: " + (", ".join(domains) if domains else "هیچ دامنه‌ای ثبت نشده."))
         return
     if command == "/setrules":
         value = text.partition(" ")[2].strip()
